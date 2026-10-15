@@ -99,6 +99,7 @@ export default function DashboardPage() {
     discountPercent: number;
     gracePeriodEndsAt: string | null;
     firstCohortPremiumTrial: boolean;
+    betaEnding?: { endedAt: string; graceEndsAt: string } | null;
     trialOffer: { tier: string; days: number } | null;
     activeTrial: { tier: string; endsAt: string } | null;
   } | null>(null);
@@ -1525,6 +1526,7 @@ function SubscriptionPanel({
     upgradeMessage: string | null;
     discountPercent: number;
     firstCohortPremiumTrial: boolean;
+    betaEnding?: { endedAt: string; graceEndsAt: string } | null;
     trialOffer: { tier: string; days: number } | null;
     activeTrial: { tier: string; endsAt: string } | null;
     status?: string;
@@ -1673,6 +1675,20 @@ function SubscriptionPanel({
           themselves (see subscription.service.ts's comment on why), so
           it's presented as something to claim, not something already
           applied. */}
+      {subStatus?.betaEnding && (
+        <div className="mb-5 rounded-2xl border border-border bg-surface p-4">
+          <p className="mb-1 text-sm font-semibold text-warm-brown">
+            <i className="bi bi-info-circle mr-1.5" />
+            The Spotly beta has ended
+          </p>
+          <p className="text-xs text-warm-clay">
+            {new Date(subStatus.betaEnding.graceEndsAt).getTime() > Date.now()
+              ? `Your beta access runs until ${new Date(subStatus.betaEnding.graceEndsAt).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric" })}. After that, your business moves to the Starter plan unless you upgrade.`
+              : "Your business is now on the Starter plan. You can upgrade any time."}
+          </p>
+        </div>
+      )}
+
       {subStatus?.trialOffer && !subStatus.activeTrial && (
         <div className="mb-5 rounded-2xl border border-terracotta bg-[rgba(199,101,58,0.06)] p-4">
           <p className="mb-1 text-sm font-semibold text-terracotta">

@@ -84,7 +84,13 @@ export function AuthModal() {
       onAuthSuccess?.();
       handleClose();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
+      if (err instanceof ApiError && err.status === 410) {
+        // Verification window closed: the signup was cancelled. No
+        // resend option, just the message; switch to signup so they can
+        // start over with the same email.
+        setError(err.message);
+        setMode("email-signup");
+      } else if (err instanceof ApiError && err.status === 403) {
         setNeedsVerification(true);
         setError(err.message);
       } else {

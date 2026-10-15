@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
-import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/components/AuthContext";
 
 const STORAGE_KEY = "spotly_pending_verification";
 
@@ -20,11 +20,10 @@ const STORAGE_KEY = "spotly_pending_verification";
 function CheckEmailContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { openAuthModal } = useAuth();
   const [email, setEmail] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
-  const [resendBusy, setResendBusy] = useState(false);
-  const [resendSent, setResendSent] = useState(false);
 
   useEffect(() => {
     const qEmail = searchParams.get("email");
@@ -37,6 +36,15 @@ function CheckEmailContent() {
       const stored = sessionStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
+        if (Date.now() > new Date(parsed.expiresAt).getTime()) {
+          // Reloaded or reopened after the window closed: the tab wasn't
+          // watching it expire, so skip any "expired" screen and show
+          // the normal signup, as a brand-new visitor would see it.
+          sessionStorage.removeItem(STORAGE_KEY);
+          router.replace("/");
+          openAuthModal();
+          return;
+        }
         setEmail(parsed.email);
         setExpiresAt(parsed.expiresAt);
       } else {
@@ -45,7 +53,7 @@ function CheckEmailContent() {
         router.replace("/");
       }
     }
-  }, [searchParams, router]);
+  }, [searchParams, router, openAuthModal]);
 
   useEffect(() => {
     if (!expiresAt) return;
@@ -58,29 +66,10 @@ function CheckEmailContent() {
     return () => clearInterval(interval);
   }, [expiresAt]);
 
-  const handleResend = async () => {
-    if (!email) return;
-    setResendBusy(true);
-    try {
-      // The endpoint deliberately never confirms whether an account
-      // exists or was actually updated (anti-enumeration, same as
-      // forgot-password) — so there's no real expiry to read back from
-      // it. Since the only reason anyone would legitimately be on this
-      // screen is an account that DOES exist and IS unverified, it's
-      // safe to just assume the same 24h window auth.service.ts always
-      // grants on a real resend, rather than trying to read a value the
-      // response can never safely disclose.
-      await api.auth.resendVerification(email);
-      setResendSent(true);
-      setExpired(false);
-      const newExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      setExpiresAt(newExpiresAt);
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ email, expiresAt: newExpiresAt }));
-    } catch {
-      // leave state as-is on failure; the button just stays available to try again
-    } finally {
-      setResendBusy(false);
-    }
+  const handleStartOver = () => {
+    sessionStorage.removeItem(STORAGE_KEY);
+    router.replace("/");
+    openAuthModal();
   };
 
   if (!email) return null;
@@ -96,17 +85,17 @@ function CheckEmailContent() {
         </p>
         {expired ? (
           <>
-            <p className="mb-4 text-sm text-error">That link has expired.</p>
+            <p className="mb-2 text-sm font-semibold text-error">Session expired</p>
+            <p className="mb-4 text-xs text-warm-clay">The verification link ran out, so this signup was cancelled. Please try again.</p>
             <button
-              onClick={handleResend}
-              disabled={resendBusy}
-              className="w-full rounded-full bg-terracotta py-3 text-sm font-semibold text-white disabled:opacity-60"
+              onClick={handleStartOver}
+              className="w-full rounded-full bg-terracotta py-3 text-sm font-semibold text-white"
             >
-              {resendBusy ? "Sending…" : resendSent ? "Sent, check your inbox" : "Resend verification email"}
+              Try again
             </button>
           </>
         ) : (
-          <p className="text-xs text-warm-clay">Didn't get it? Check your spam folder, or come back here later. This page will offer to resend it once the link expires.</p>
+          <p className="text-xs text-warm-clay">Didn't get it? Check your spam folder. If the link expires, your signup is cancelled and you can simply sign up again.</p>
         )}
       </div>
     </div>

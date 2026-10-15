@@ -408,6 +408,7 @@ export const api = {
         discountPercent: number;
         gracePeriodEndsAt: string | null;
         firstCohortPremiumTrial: boolean;
+        betaEnding?: { endedAt: string; graceEndsAt: string } | null;
         trialOffer: { tier: string; days: number } | null;
         activeTrial: { tier: string; endsAt: string } | null;
         limits: TierLimit;
