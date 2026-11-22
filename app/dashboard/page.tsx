@@ -17,6 +17,7 @@ import { DashboardProducts } from "@/components/DashboardProducts";
 import { OfferManager } from "@/components/OfferManager";
 import { ImageRepositioner } from "@/components/ImageRepositioner";
 import { ExperienceCard } from "@/components/ExperienceCard";
+import { RecapCard } from "@/components/RecapCard";
 import { normalizeKenyanMsisdn } from "@/lib/phone";
 import { DashboardSkeleton } from "@/components/Skeleton";
 
@@ -92,6 +93,14 @@ export default function DashboardPage() {
 
   const [business, setBusiness] = useState<Business | null>(null);
   const [activeTab, setActiveTab] = useState<"profile" | "gallery" | "products">("gallery");
+  // Bumped after a gallery upload so the post-event highlights prompt re-checks.
+  const [recapRefresh, setRecapRefresh] = useState(0);
+  // Reminder emails link to /dashboard?recap=1: land on the gallery tab.
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("recap")) {
+      setActiveTab("gallery");
+    }
+  }, []);
   const [tiers, setTiers] = useState<Record<string, TierLimits> | null>(null);
   const [subStatus, setSubStatus] = useState<{
     shouldPromptUpgrade: boolean;
@@ -290,6 +299,15 @@ export default function DashboardPage() {
           </div>
         )}
 
+        <RecapCard
+          businessId={business.id}
+          refreshKey={recapRefresh}
+          onAddHighlights={() => {
+            setActiveTab("gallery");
+            document.getElementById("dashboard-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        />
+
         <div className="grid grid-cols-[1fr_360px] gap-8 max-md:grid-cols-1">
           <div className="space-y-8">
             {/* Gallery split into its own tab (Val, Sep 2026: "so they
@@ -321,14 +339,19 @@ export default function DashboardPage() {
             </div>
 
             {activeTab === "gallery" && (
-              <DashboardGallery
-                businessId={businessId}
-                media={business.media || []}
-                coverMediaId={business.coverMediaId ?? null}
-                tier={business.tier}
-                tiers={tiers}
-                onChanged={load}
-              />
+              <div id="dashboard-gallery">
+                <DashboardGallery
+                  businessId={businessId}
+                  media={business.media || []}
+                  coverMediaId={business.coverMediaId ?? null}
+                  tier={business.tier}
+                  tiers={tiers}
+                  onChanged={() => {
+                    load();
+                    setRecapRefresh((n) => n + 1);
+                  }}
+                />
+              </div>
             )}
             {activeTab === "products" && business.type === "MADE_IN_KENYA" && (
               <DashboardProducts businessId={businessId} approvalStatus={business.approvalStatus ?? "APPROVED"} showToast={showToast} />

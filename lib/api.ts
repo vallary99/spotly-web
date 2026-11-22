@@ -280,7 +280,17 @@ export interface SignupResponse {
 
 // ---------- API calls ----------
 
+export interface RecapStatus {
+  event: { id: string; title: string; endedAt: string } | null;
+  warning: { deadlineAt: string; missed: number } | null;
+  paused: boolean;
+}
+
 export const api = {
+  recap: {
+    status: (businessId: string) => request<RecapStatus>(`/businesses/${businessId}/recap-status`),
+    dismiss: (experienceId: string) => request<{ dismissed: boolean }>(`/experiences/${experienceId}/recap-dismiss`, { method: "POST" }),
+  },
   auth: {
     signup: (dto: { email: string; password: string; name: string }) =>
       request<SignupResponse>("/auth/signup", {
