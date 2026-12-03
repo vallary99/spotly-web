@@ -12,10 +12,10 @@ import { BusinessCardRowSkeleton } from "@/components/Skeleton";
 import { ExperienceCard } from "@/components/ExperienceCard";
 import { ExperienceDetailModal } from "@/components/ExperienceDetailModal";
 import { OfferCard } from "@/components/OfferCard";
+import { HighlightsTab } from "@/components/HighlightsTab";
 import { Select } from "@/components/Select";
 import { useToast } from "@/components/ToastContext";
 import { api, type HomeResponse, type Business, type Experience } from "@/lib/api";
-import { HERO_IMAGES } from "@/lib/placeholders";
 import { computeOpenStatus } from "@/lib/hours";
 import { CITIES, LOCATIONS_BY_CITY } from "@/lib/locations";
 import { getCurrentPosition, distanceKm } from "@/lib/location";
@@ -47,7 +47,6 @@ import { getCurrentPosition, distanceKm } from "@/lib/location";
 const META_FILTERS = [
   { key: "nearby", label: "Nearby", icon: "bi-geo" },
   { key: "openNow", label: "Open Now", icon: "bi-clock" },
-  { key: "hiddenGems", label: "Hidden Gems ✨", icon: "bi-gem" },
 ] as const;
 
 // The 16 category groups, in the given reference order. Each maps to a
@@ -55,9 +54,6 @@ const META_FILTERS = [
 // SEED_CATEGORIES, kept in sync with this same grouping) rather than
 // one exact category, matching how e.g. "Restaurants & Cafés" should
 // catch a business categorized as any of Restaurant, Cafe, Bakery, etc.
-// "Hidden Gems" from the reference list isn't here — it's a quality tag
-// (Business.isHiddenGem), not a business type, so it lives in
-// META_FILTERS above instead, on its own row, exactly as requested.
 // Ordered most to least popular for a Nairobi audience (food and going-out
 // categories lead, niche hobby/craft categories trail).
 // The category-group quick filters (Restaurants & Cafés, Adrenaline
@@ -115,12 +111,12 @@ export default function HomeClient() {
   const [loading, setLoading] = useState(true);
   // activeCategory: single-select among the admin-managed quick filter
   // groups from GET /home's `quickFilters` (null = no category filter).
-  // activeMeta: independent toggles for Nearby/Open Now/Hidden Gems — a Set so any combination of them can
+  // activeMeta: independent toggles for Nearby/Open Now — a Set so any combination of them can
   // be on at once, and together with activeCategory, per "can be used
   // concurrently."
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [activeMeta, setActiveMeta] = useState<Set<string>>(new Set());
-  const [heroIdx, setHeroIdx] = useState(0);
+  const [tab, setTab] = useState<"discover" | "highlights">("discover");
   const [heroSearch, setHeroSearch] = useState("");
   const [heroResults, setHeroResults] = useState<{
     businesses: { id: string; name: string; categories: string[] }[];
@@ -159,10 +155,17 @@ export default function HomeClient() {
     });
   };
 
+  // Discover | Highlights switch. The tab lives in the URL (/?tab=highlights,
+  // or /?highlight=<id> for a shared video) so it can be linked and survives
+  // a reload.
   useEffect(() => {
-    const t = setInterval(() => setHeroIdx((i) => (i + 1) % HERO_IMAGES.length), 5000);
-    return () => clearInterval(t);
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("tab") === "highlights" || q.get("highlight")) setTab("highlights");
   }, []);
+  const switchTab = (next: "discover" | "highlights") => {
+    setTab(next);
+    window.history.replaceState(null, "", next === "highlights" ? "/?tab=highlights" : "/");
+  };
 
   useEffect(() => {
     if (heroSearch.trim().length < 2) {
@@ -185,7 +188,6 @@ export default function HomeClient() {
         city,
         ...(neighborhood ? { neighborhood } : {}),
         ...(filterDef?.categories ? { categories: filterDef.categories.join(",") } : {}),
-        ...(activeMeta.has("hiddenGems") ? { isHiddenGem: true } : {}),
       })
       .then((res) => {
         let trendingThisWeek = res.rails.trendingThisWeek;
@@ -211,113 +213,14 @@ export default function HomeClient() {
     <>
       <Navbar />
 
-      {/* HERO — location row up top (auto-filters, no search button
-          needed since there's nothing to submit), tagline, then the
-          Nearby/Open Now/Hidden Gems meta-filter row where "Explore
-          Nearby" used to be. No search input and no "List Your
-          Business"/"Dashboard" button here anymore, both already live in
-          the nav (desktop top bar, mobile bottom nav), so this was pure
-          duplication. */}
-      <section className="relative m-5 mt-5 min-h-[560px] overflow-hidden rounded-[28px] max-md:m-2.5 max-md:min-h-[520px]">
-        {HERO_IMAGES.map((src, i) => (
-          <div
-            key={src}
-            className="absolute inset-0 bg-cover bg-center transition-opacity duration-[1100ms]"
-            style={{ backgroundImage: `url('${src}')`, opacity: i === heroIdx ? 1 : 0 }}
-          />
-        ))}
-        <div className="absolute inset-0 bg-gradient-to-b from-[rgba(67,53,47,0.35)] via-[rgba(67,53,47,0.15)] to-[rgba(67,53,47,0.78)]" />
-
-        <div className="relative z-[2] flex min-h-[560px] w-full flex-col p-11 max-md:min-h-[520px] max-md:p-5">
-          {/* MOBILE ONLY — location dropdowns at the top of the hero, no
-              search here (mobile search lives in the bottom nav's sheet
-              instead). Desktop's equivalent is the floating white search
-              panel below, at the hero's bottom edge — kept as two
-              separate blocks since they're different styles/positions
-              per breakpoint, not just a resize of the same one. */}
-          <div className="flex flex-wrap gap-2.5 md:hidden">
-            <Select
-              value={city}
-              onChange={(newCity) => {
-                setCity(newCity);
-                setNeighborhood(""); // reset area when switching city, the two are dependent
-              }}
-              options={CITIES.map((c) => ({ value: c, label: c }))}
-              className="w-[150px]"
-              variant="onDark"
-            />
-            <Select
-              value={neighborhood}
-              onChange={setNeighborhood}
-              options={[{ value: "", label: "All Areas" }, ...LOCATIONS_BY_CITY[city].map((n) => ({ value: n, label: n }))]}
-              className="w-[150px]"
-              variant="onDark"
-            />
-          </div>
-
-          <div className="flex flex-1 flex-col justify-end pt-6 text-white">
-            <span className="mb-4 inline-flex w-fit items-center gap-2 rounded-full border border-white/35 bg-white/16 px-3.5 py-1.5 text-xs backdrop-blur-sm">
-              <i className="bi bi-stars" /> Nairobi&apos;s first 100 businesses
-            </span>
-            <h1 className="mb-3.5 max-w-xl text-[2.9rem] font-semibold leading-[1.15] max-md:text-3xl">
-              There&apos;s always something new to discover.
-            </h1>
-            <p className="mb-7 max-w-lg text-lg opacity-92 max-md:mb-5 max-md:text-base">
-              Find new spots, experiences and events happening around Nairobi.
-            </p>
-
-            {/* Nearby / Open Now / Hidden Gems — where "Explore Nearby"
-                used to be. Contained with matching horizontal padding to
-                the hero's own p-11/p-5, so pills never run past the
-                hero's rounded corners; scrolls horizontally if they
-                don't all fit rather than wrapping, since wrapping here
-                would push the hero's own height around based on filter
-                state, which reads as jumpy for a hero specifically (the
-                categories row below, outside the hero, still gets the
-                wrap-on-desktop treatment discussed earlier — this row is
-                deliberately scroll-only at every size, it's a much
-                shorter list of 3). */}
-            <div className="h-scroll -mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1">
-              {META_FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => toggleMeta(f.key)}
-                  disabled={f.key === "nearby" && locatingNearby}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2.5 text-sm font-medium backdrop-blur-sm transition disabled:opacity-70 ${
-                    activeMeta.has(f.key)
-                      ? "border-olive bg-olive text-white"
-                      : "border-white/40 bg-white/12 text-white hover:bg-white/20"
-                  }`}
-                  aria-pressed={activeMeta.has(f.key)}
-                >
-                  <i className={`bi ${f.key === "nearby" && locatingNearby ? "bi-arrow-repeat" : f.icon}`} />
-                  {f.key === "nearby" && locatingNearby ? "Finding you…" : f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="absolute right-7 top-7 z-[3] flex gap-2 max-md:hidden">
-          {HERO_IMAGES.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setHeroIdx(i)}
-              className={`h-2 rounded-full transition-all ${i === heroIdx ? "w-[22px] bg-white" : "w-2 bg-white/45"}`}
-              aria-label={`Hero slide ${i + 1}`}
-            />
-          ))}
-        </div>
-      </section>
-
-      {/* DESKTOP ONLY — floating white search panel at the hero's bottom
-          edge, overlapping it, matching the original design. No search
-          button: selecting a location filters immediately, there's
-          nothing to submit. Mobile keeps its own top-of-hero dropdowns
-          above instead, unchanged. */}
-      <div className="relative z-[5] mx-11 -mt-[42px] mb-1 hidden rounded-spotly border border-border bg-surface p-[18px] shadow-[0_18px_40px_rgba(67,53,47,0.14)] md:block">
-        <div className="flex items-center gap-2.5">
-          <div className="relative flex-1">
+      {/* TOP BLOCK (Val, Dec 2026): no hero image. A one-line intro that stays
+          the page's H1 for SEO, search and location, the Discover |
+          Highlights switch, then the filters, so places and events are on
+          the first screen. */}
+      <header className="px-11 pt-5 max-md:px-[18px]">
+        <h1 className="sr-only">Find It. Book It. Spotly. The best places and experiences in Nairobi.</h1>
+        <div className="relative z-[5] flex flex-wrap items-center gap-2.5">
+          <div className="relative w-full md:w-auto md:flex-1">
             <div className="flex items-center gap-3 rounded-full border border-border bg-cream px-[18px] py-2.5">
               <i className="bi bi-search text-warm-clay" />
               <input
@@ -355,10 +258,49 @@ export default function HomeClient() {
           <Select
             value={neighborhood}
             onChange={setNeighborhood}
-            options={[{ value: "", label: "All Areas" }, ...LOCATIONS_BY_CITY[city].map((n) => ({ value: n, label: n }))]}
+            options={[{ value: "", label: "Neighborhood" }, ...LOCATIONS_BY_CITY[city].map((n) => ({ value: n, label: n }))]}
             className="w-[150px]"
           />
         </div>
+      
+      </header>
+
+      <div className="mx-11 mt-3 flex gap-7 border-b border-border max-md:mx-[18px]" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === "discover"}
+          onClick={() => switchTab("discover")}
+          className="min-h-[44px] border-b-[3px] border-terracotta px-0.5 text-base font-bold text-warm-brown"
+        >
+          Discover
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "highlights"}
+          onClick={() => switchTab("highlights")}
+          className="flex min-h-[44px] items-center gap-1.5 border-b-[3px] border-transparent px-0.5 text-base font-medium text-warm-clay"
+        >
+          Highlights
+        </button>
+      </div>
+
+      <div className="h-scroll flex gap-2.5 overflow-x-auto px-11 pt-4 max-md:px-[18px]">
+        {META_FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  onClick={() => toggleMeta(f.key)}
+                  disabled={f.key === "nearby" && locatingNearby}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2.5 text-sm font-medium transition disabled:opacity-70 ${
+                    activeMeta.has(f.key)
+                      ? "border-olive bg-olive text-white"
+                      : "border-border bg-surface text-text hover:border-olive"
+                  }`}
+                  aria-pressed={activeMeta.has(f.key)}
+                >
+                  <i className={`bi ${f.key === "nearby" && locatingNearby ? "bi-arrow-repeat" : f.icon}`} />
+                  {f.key === "nearby" && locatingNearby ? "Finding you…" : f.label}
+                </button>
+              ))}
       </div>
 
       {/* CATEGORY FILTERS ROW — the only quick-filter row left outside
@@ -505,6 +447,12 @@ export default function HomeClient() {
 
       <div className="h-10" />
       <Footer />
+
+      {tab === "highlights" && (
+        <Suspense fallback={null}>
+          <HighlightsTab onDiscover={() => switchTab("discover")} />
+        </Suspense>
+      )}
 
       <Suspense fallback={null}>
         <SharedExperienceModal />

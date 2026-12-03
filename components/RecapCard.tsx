@@ -11,11 +11,13 @@ import { api, ApiError, type RecapStatus } from "@/lib/api";
 export function RecapCard({
   businessId,
   refreshKey,
-  onAddHighlights,
+  onAddVideo,
+  onAddPhotos,
 }: {
   businessId: string;
   refreshKey: number;
-  onAddHighlights: () => void;
+  onAddVideo: () => void;
+  onAddPhotos: () => void;
 }) {
   const [status, setStatus] = useState<RecapStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,9 +57,14 @@ export function RecapCard({
           We have not seen highlights from your recent events. Add one photo, video or written recap to your gallery and publishing
           opens again right away. Your current events and bookings are not affected.
         </p>
-        <button onClick={onAddHighlights} className="rounded-full bg-terracotta px-5 py-2 text-sm font-semibold text-white">
-          Add a highlight
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={onAddVideo} className="rounded-full bg-terracotta px-5 py-2 text-sm font-semibold text-white">
+            Post a highlight
+          </button>
+          <button onClick={onAddPhotos} className="text-xs font-semibold text-warm-clay underline">
+            Add photos instead
+          </button>
+        </div>
       </div>
     );
   }
@@ -70,12 +77,17 @@ export function RecapCard({
           Add a highlight by {fmt(status.warning.deadlineAt)} to keep publishing events
         </p>
         <p className="mb-3 text-xs text-warm-clay">
-          We have not seen highlights from your last {status.warning.missed} events. One photo, video or written recap in your gallery is
+          We have not seen highlights from your last {status.warning.missed} events. One short video, a few photos or a written recap is
           enough.
         </p>
-        <button onClick={onAddHighlights} className="rounded-full bg-terracotta px-5 py-2 text-sm font-semibold text-white">
-          Add a highlight
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={onAddVideo} className="rounded-full bg-terracotta px-5 py-2 text-sm font-semibold text-white">
+            Post a highlight
+          </button>
+          <button onClick={onAddPhotos} className="text-xs font-semibold text-warm-clay underline">
+            Add photos instead
+          </button>
+        </div>
       </div>
     );
   }
@@ -89,16 +101,23 @@ export function RecapCard({
         How did {status.event.title} go?
       </p>
       <p className="mb-3 text-xs text-warm-clay">
-        Add a few photos or a quick recap so people can see what your events are like. It takes about two minutes.
+        Post a short video, or add a few photos, so people can see what your events are like. It takes about two minutes.
       </p>
       {error && <p className="mb-2 text-xs text-error">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <button onClick={onAddHighlights} className="rounded-full bg-terracotta px-5 py-2 text-sm font-semibold text-white">
-          Add highlights
+        <button onClick={onAddVideo} className="rounded-full bg-terracotta px-5 py-2 text-sm font-semibold text-white">
+          Post a highlight
         </button>
-        <button onClick={dismiss} disabled={busy} className="text-xs font-semibold text-warm-clay underline disabled:opacity-60">
-          We didn&apos;t take photos
+        <button onClick={onAddPhotos} className="text-xs font-semibold text-warm-clay underline">
+          Add photos instead
         </button>
+        {(status.dismissalsLeft ?? 1) > 0 ? (
+          <button onClick={dismiss} disabled={busy} className="text-xs font-semibold text-warm-clay underline disabled:opacity-60">
+            We didn&apos;t take photos
+          </button>
+        ) : (
+          <span className="text-xs text-warm-clay">Nothing to show? A short written recap in your gallery works too.</span>
+        )}
       </div>
     </div>
   );

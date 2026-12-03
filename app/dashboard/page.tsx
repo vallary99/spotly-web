@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,9 @@ import { OfferManager } from "@/components/OfferManager";
 import { ImageRepositioner } from "@/components/ImageRepositioner";
 import { ExperienceCard } from "@/components/ExperienceCard";
 import { RecapCard } from "@/components/RecapCard";
+import { HighlightsManager } from "@/components/HighlightsManager";
+import { HighlightComposer, type HighlightComposerHandle } from "@/components/HighlightComposer";
+import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
 import { normalizeKenyanMsisdn } from "@/lib/phone";
 import { DashboardSkeleton } from "@/components/Skeleton";
 
@@ -95,6 +98,9 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<"profile" | "gallery" | "products">("gallery");
   // Bumped after a gallery upload so the post-event highlights prompt re-checks.
   const [recapRefresh, setRecapRefresh] = useState(0);
+  // One composer for the whole dashboard: the Highlights card and the
+  // post-event card both open the same video picker.
+  const composer = useRef<HighlightComposerHandle>(null);
   // Reminder emails link to /dashboard?recap=1: land on the gallery tab.
   useEffect(() => {
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("recap")) {
@@ -192,7 +198,27 @@ export default function DashboardPage() {
     <>
       <Navbar />
       <div className="px-11 pt-8 pb-16 max-md:px-4">
-        <div className="mb-6"><EditableHeading business={business} onSaved={load} /></div>
+        <div className="mb-5 flex flex-col items-center text-center">
+          <ProfilePhotoEditor businessId={business.id} name={business.name} photoUrl={business.profilePhotoUrl} onChanged={load} />
+          <div className="mt-3 flex w-full justify-center"><EditableHeading business={business} onSaved={load} /></div>
+        {/* Lifetime totals as one plain inline line, no tiles (Val, Dec
+            2026: "display those data outside of tiles", "remove Current
+            tier", which lives in the subscription section). */}
+        <p className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-warm-clay">
+          <span className="inline-flex items-center gap-1.5" title="Profile views">
+            <i className="bi bi-eye text-terracotta" aria-hidden="true" />
+            <strong className="text-warm-brown">{business.profileViews ?? 0}</strong> views
+          </span>
+          <span className="inline-flex items-center gap-1.5" title="Saves">
+            <i className="bi bi-heart text-terracotta" aria-hidden="true" />
+            <strong className="text-warm-brown">{business.savesCount ?? 0}</strong> saves
+          </span>
+          <span className="inline-flex items-center gap-1.5" title="Shares">
+            <i className="bi bi-share text-terracotta" aria-hidden="true" />
+            <strong className="text-warm-brown">{business.sharesCount ?? 0}</strong> shares
+          </span>
+        </p>
+        </div>
 
         {!isDiscoverable(business, hostingHistory) && (
           <div className="mb-8 flex items-start gap-3 rounded-spotly border border-terracotta bg-[rgba(199,101,58,0.08)] p-5">
@@ -217,82 +243,6 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Usage counters — now lifetime totals rather than a rolling
-            30-day window (Val, Sep 2026: "let's have them as total
-            until we introduce an analytics page" — the underlying
-            event log is untouched, so a real time-windowed view can
-            still be built from it later). Shares joins Views/Saves as
-            a third tracked stat, four cards total on desktop.
-            Mobile gets its own genuinely reworked treatment below,
-            not just a scaled-down version of the desktop cards — Val
-            didn't like how the compact row read visually, so this
-            gives each stat its own small card with a colored icon
-            badge (terracotta/gold/olive, the brand's own trio) instead
-            of a single divided strip of bare numbers. */}
-        <div className="mb-8 grid grid-cols-4 gap-4 max-md:hidden">
-          <StatCard label="Profile views" value={business.profileViews ?? 0} icon="bi-eye" />
-          <StatCard label="Saves" value={business.savesCount ?? 0} icon="bi-heart" />
-          <StatCard label="Shares" value={business.sharesCount ?? 0} icon="bi-share" />
-          <StatCard label="Current tier" value={tierLabel(business.tier)} icon="bi-award" />
-        </div>
-        {/* Mobile: replaced the per-stat card treatment entirely (Val,
-            Sep 2026: "the cards are not needed in mobile screen, you
-            can just use dividers instead") — one compact row with
-            internal divider lines instead of three separate bordered
-            boxes, and icons only (no text labels) for views/saves/
-            shares, since a view/heart/share glyph already reads
-            clearly on its own without a label competing for space
-            (Val: "either only use words or symbols... make sure it is
-            good UI"). Tier drops the card treatment completely too —
-            a single plain text line, not a boxed component, exactly as
-            asked ("just show Tier: Free upgrade or discount or free
-            trial"). */}
-        {/* Redesigned as ONE unified card rather than two floating,
-            unconnected pieces (Val, Sep 2026, from an actual screenshot:
-            "This is bad UI/UX") — the stats row's own 20px radius
-            (rounded-spotly) looked like a full pill on something this
-            short, since the radius was nearly half its height; the tier
-            line had so much empty space between "Tier: Free" and the
-            action that they read as two disconnected floating texts,
-            not one intentional row. Wrapping both in a single card
-            (matching the Gallery card's own visual weight right below
-            it) fixes both — the outer radius now reads normally at this
-            taller combined height, and the tier row sits visually
-            grouped with the stats above it instead of floating loose. */}
-        <div className="mb-6 hidden max-md:block rounded-spotly border border-border bg-surface p-4">
-          <div className="mb-3 flex divide-x divide-border">
-            <div className="flex flex-1 items-center justify-center gap-1.5">
-              <i className="bi bi-eye-fill text-terracotta" />
-              <span className="text-base font-bold text-warm-brown">{business.profileViews ?? 0}</span>
-            </div>
-            <div className="flex flex-1 items-center justify-center gap-1.5">
-              <i className="bi bi-heart-fill text-gold" />
-              <span className="text-base font-bold text-warm-brown">{business.savesCount ?? 0}</span>
-            </div>
-            <div className="flex flex-1 items-center justify-center gap-1.5">
-              <i className="bi bi-share-fill text-olive" />
-              <span className="text-base font-bold text-warm-brown">{business.sharesCount ?? 0}</span>
-            </div>
-          </div>
-          <div className="flex items-center justify-between border-t border-border pt-3">
-            <p className="text-sm text-warm-clay">
-              Tier: <span className="font-semibold text-warm-brown">{tierLabel(business.tier)}</span>
-            </p>
-            {business.tier !== "PREMIUM" && (
-              <button
-                onClick={() => document.getElementById("subscription-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                className="text-sm font-semibold text-terracotta"
-              >
-                {subStatus?.trialOffer && !subStatus.activeTrial
-                  ? "Free Trial"
-                  : (business.discountPercent ?? 0) > 0
-                    ? "Discount"
-                    : "Upgrade"}
-              </button>
-            )}
-          </div>
-        </div>
-
         {subStatus?.shouldPromptUpgrade && subStatus.upgradeMessage && (
           <div className="mb-8 rounded-spotly border border-gold bg-[rgba(232,167,74,0.12)] p-5">
             <p className="text-sm font-semibold text-warm-brown">{subStatus.upgradeMessage}</p>
@@ -302,9 +252,24 @@ export default function DashboardPage() {
         <RecapCard
           businessId={business.id}
           refreshKey={recapRefresh}
-          onAddHighlights={() => {
+          onAddVideo={() => composer.current?.start()}
+          onAddPhotos={() => {
             setActiveTab("gallery");
-            document.getElementById("dashboard-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            setTimeout(() => document.getElementById("dashboard-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+          }}
+        />
+
+        <HighlightsManager
+          businessId={business.id}
+          onAdd={() => composer.current?.start()}
+          refreshKey={recapRefresh}
+        />
+        <HighlightComposer
+          ref={composer}
+          businessId={business.id}
+          onPosted={() => {
+            setRecapRefresh((n) => n + 1);
+            load();
           }}
         />
 
@@ -455,20 +420,8 @@ function EditableHeading({ business, onSaved }: { business: Business; onSaved: (
       }}
       disabled={saving}
       aria-label="Business name"
-      className="mb-1 w-full max-w-xl rounded-lg border border-transparent bg-transparent px-1 text-3xl text-warm-brown outline-none transition hover:border-border focus:border-terracotta focus:bg-surface disabled:opacity-60"
+      className="mb-1 w-full max-w-xl rounded-lg border border-transparent bg-transparent px-1 text-center text-2xl sm:text-3xl text-warm-brown outline-none transition hover:border-border focus:border-terracotta focus:bg-surface disabled:opacity-60"
     />
-  );
-}
-
-function StatCard({ label, value, icon }: { label: string; value: string | number; icon: string }) {
-  return (
-    <div className="rounded-spotly border border-border bg-surface p-5">
-      <div className="mb-1 flex items-center gap-2 text-warm-clay">
-        <i className={`bi ${icon}`} />
-        <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
-      </div>
-      <div className="text-2xl font-bold text-warm-brown">{value}</div>
-    </div>
   );
 }
 

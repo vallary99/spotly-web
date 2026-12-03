@@ -53,6 +53,7 @@ const MADE_IN_KENYA_CATEGORIES = [
   { value: "ART_CRAFTS", label: "Art & Crafts", hint: "Pottery, paintings, handmade and woven pieces, sculptures" },
   { value: "JEWELLERY_ACCESSORIES", label: "Jewellery & Accessories", hint: "Jewellery, watches, hair accessories, sunglasses" },
   { value: "GIFTS_LIFESTYLE", label: "Gifts & Lifestyle", hint: "Curated gift boxes, stationery, candles and more" },
+  { value: "FOOD_DRINKS", label: "Food & Drinks", hint: "Snacks, sauces, coffee, tea, honey, beverages and other packaged goods" },
 ];
 
 export default function NewBusinessPage() {

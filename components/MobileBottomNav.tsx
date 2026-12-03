@@ -91,10 +91,10 @@ export function MobileBottomNav() {
           Home
         </Link>
 
-        <button onClick={() => setSearchOpen(true)} className={navItemClass(false)}>
-          <i className="bi bi-search text-lg" />
-          Search
-        </button>
+        <Link href="/?tab=highlights" className={navItemClass(false)}>
+          <i className="bi bi-play-btn text-lg" />
+          Highlights
+        </Link>
 
         <button
           onClick={() => (authed ? router.push("/saved") : openAuthModal())}
@@ -170,7 +170,7 @@ export function MobileBottomNav() {
         ) : query.trim().length >= 2 ? (
           <p className="px-3 py-2 text-sm text-warm-clay">No matches yet.</p>
         ) : (
-          <p className="px-3 py-2 text-sm text-warm-clay">Search restaurants, coffee, experiences, hidden gems…</p>
+          <p className="px-3 py-2 text-sm text-warm-clay">Search restaurants, coffee, experiences…</p>
         )}
       </BottomSheet>
 

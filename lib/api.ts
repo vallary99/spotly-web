@@ -105,7 +105,7 @@ export interface Business {
   ownerId: string;
   type: "VENUE" | "EXPERIENCE_HOST" | "MADE_IN_KENYA";
   approvalStatus?: "APPROVED" | "PENDING" | "REJECTED";
-  madeInKenyaCategory?: "FASHION" | "BEAUTY" | "ART_CRAFTS" | "JEWELLERY_ACCESSORIES" | "GIFTS_LIFESTYLE" | null;
+  madeInKenyaCategory?: "FASHION" | "BEAUTY" | "ART_CRAFTS" | "JEWELLERY_ACCESSORIES" | "GIFTS_LIFESTYLE" | "FOOD_DRINKS" | null;
   name: string;
   slug?: string | null;
   // Replaced by `categories` (up to 5) — kept nowhere else, every
@@ -139,7 +139,6 @@ export interface Business {
   isGrandfathered: boolean;
   discountPercent?: number;
   isSuspended?: boolean;
-  isHiddenGem?: boolean;
   // Owner-chosen photo id to use as the card/homepage thumbnail; null
   // or absent means "use the default" (oldest approved photo). The API
   // already reorders `media` to put this photo first when set, so most
@@ -158,6 +157,7 @@ export interface Business {
   reviewCount?: number;
   createdAt: string;
   media?: Media[];
+  profilePhotoUrl?: string | null;
   reviews?: unknown[];
   experiences?: Experience[];
 }
@@ -168,6 +168,7 @@ export interface Media {
   type: "PHOTO" | "VIDEO";
   url: string;
   status: "PENDING" | "APPROVED" | "REJECTED" | "FLAGGED";
+  durationSeconds?: number | null;
   focalX?: number | null;
   focalY?: number | null;
 }
@@ -278,15 +279,92 @@ export interface SignupResponse {
   verificationExpiresAt: string;
 }
 
+// ---------- Highlights ----------
+
+export interface Highlight {
+  id: string;
+  videoUrl: string;
+  posterUrl: string | null;
+  durationSeconds: number | null;
+  caption: string | null;
+  likeCount: number | null; // owner only
+  liked: boolean;
+  approvedAt: string;
+  business: {
+    id: string;
+    name: string;
+    slug: string | null;
+    city: string | null;
+    neighborhood: string | null;
+    ownerId: string;
+    profilePhotoUrl: string | null;
+  };
+}
+
+export interface MyHighlight {
+  id: string;
+  expired?: boolean;
+  caption: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "REPORTED" | "REMOVED";
+  rejectReason: string | null;
+  likeCount: number;
+  videoUrl: string;
+  posterUrl: string | null;
+}
+
 // ---------- API calls ----------
 
 export interface RecapStatus {
+  dismissalsLeft?: number;
   event: { id: string; title: string; endedAt: string } | null;
   warning: { deadlineAt: string; missed: number } | null;
   paused: boolean;
 }
 
 export const api = {
+  profilePhoto: {
+    upload: async (businessId: string, blob: Blob) => {
+      const formData = new FormData();
+      formData.append("file", blob, "profile.jpg");
+      const token = getToken();
+      const res = await fetch(`${API_URL}/businesses/${businessId}/profile-photo`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ message: res.statusText }));
+        throw new ApiError(body.message || "Couldn't upload that photo.", res.status);
+      }
+      return res.json() as Promise<{ url: string }>;
+    },
+    remove: (businessId: string) => request<{ removed: boolean }>(`/businesses/${businessId}/profile-photo`, { method: "DELETE" }),
+  },
+  highlights: {
+    feed: (params?: { limit?: number; cursor?: string | null; businessId?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.limit) qs.set("limit", String(params.limit));
+      if (params?.cursor) qs.set("cursor", params.cursor);
+      if (params?.businessId) qs.set("businessId", params.businessId);
+      const q = qs.toString();
+      return request<{ items: Highlight[]; nextCursor: string | null }>(`/highlights${q ? `?${q}` : ""}`);
+    },
+    getOne: (id: string) => request<Highlight>(`/highlights/${id}`),
+    like: (id: string) => request<{ liked: boolean }>(`/highlights/${id}/like`, { method: "POST" }),
+    unlike: (id: string) => request<{ liked: boolean }>(`/highlights/${id}/like`, { method: "DELETE" }),
+    report: (id: string, reason?: string) =>
+      request<{ reported: boolean }>(`/highlights/${id}/report`, { method: "POST", body: JSON.stringify({ reason }) }),
+    uploadUrl: (businessId: string, ext: string) =>
+      request<{
+        publicUrl: string;
+        storageKey: string;
+        signedUpload?: { cloudinaryUploadUrl: string; apiKey: string; timestamp: number; signature: string; publicId: string };
+      }>(`/businesses/${businessId}/highlights/upload-url?ext=${encodeURIComponent(ext)}`, { method: "POST" }),
+    create: (businessId: string, dto: { url: string; storageKey: string; durationSeconds: number; caption?: string }) =>
+      request<{ id: string; status: MyHighlight["status"] }>(`/businesses/${businessId}/highlights`, { method: "POST", body: JSON.stringify(dto) }),
+    mine: (businessId: string) => request<MyHighlight[]>(`/businesses/${businessId}/highlights`),
+    remove: (id: string) => request(`/highlights/${id}`, { method: "DELETE" }),
+  },
   recap: {
     status: (businessId: string) => request<RecapStatus>(`/businesses/${businessId}/recap-status`),
     dismiss: (experienceId: string) => request<{ dismissed: boolean }>(`/experiences/${experienceId}/recap-dismiss`, { method: "POST" }),
@@ -326,7 +404,7 @@ export const api = {
         auth: false,
       }),
   },
-  home: (params?: { city?: string; neighborhood?: string; category?: string; categories?: string; q?: string; isHiddenGem?: boolean }) => {
+  home: (params?: { city?: string; neighborhood?: string; category?: string; categories?: string; q?: string }) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return request<HomeResponse>(`/home${qs ? `?${qs}` : ""}`, { auth: false });
   },

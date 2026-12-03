@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       <div
-        className={`spotly-toast fixed bottom-6 left-1/2 z-[200] flex items-center gap-2 rounded-full bg-text px-5 py-3 text-sm text-white transition-opacity duration-250 ${
+        className={`spotly-toast fixed bottom-6 left-1/2 z-[500] max-md:bottom-24 flex items-center gap-2 rounded-full bg-text px-5 py-3 text-sm text-white transition-opacity duration-250 ${
           visible ? "show opacity-100" : "pointer-events-none opacity-0"
         }`}
       >

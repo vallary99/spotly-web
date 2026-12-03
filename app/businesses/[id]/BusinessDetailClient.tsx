@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -22,6 +22,8 @@ import { useBookmarks } from "@/components/BookmarksContext";
 import { MasonryGallery } from "@/components/MasonryGallery";
 import { CatalogueSection } from "@/components/CatalogueSection";
 import { BusinessDetailSkeleton } from "@/components/Skeleton";
+import { BusinessAvatar } from "@/components/BusinessAvatar";
+import { HighlightComposer, type HighlightComposerHandle } from "@/components/HighlightComposer";
 
 // The actual interactive page — moved out of page.tsx (which now just
 // handles per-business metadata server-side, see generateMetadata
@@ -43,6 +45,7 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
   // below still runs as before for freshness and the rest of the
   // page's data (reviews, related, offers, hosting history) — this
   // only changes what the very first render shows.
+  const composer = useRef<HighlightComposerHandle>(null);
   const [business, setBusiness] = useState<Business | null>(initialBusiness ?? null);
   const [experienceHistory, setExperienceHistory] = useState<Experience[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -273,12 +276,24 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
                 or whether it wraps; the name just gets right-padding so
                 its text doesn't run under the button. */}
             <div className="relative pr-11 sm:pr-12">
-              <h1 className="text-xl text-warm-brown sm:text-[2rem]">{business.name}</h1>
-              {isOwnBusiness && (
-                <span className="mt-2 flex w-fit items-center gap-1.5 rounded-full bg-[rgba(93,96,65,0.12)] px-3.5 py-1 text-xs font-semibold text-olive">
-                  <i className="bi bi-shop" /> This is your business
-                </span>
-              )}
+              <div className="flex items-center gap-3">
+                {isOwnBusiness ? (
+                  <button type="button" onClick={() => composer.current?.start()} aria-label="Post a highlight" title="Post a highlight" className="relative flex-none">
+                    <BusinessAvatar name={business.name} photoUrl={business.profilePhotoUrl} size={88} />
+                    <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-cream bg-terracotta text-white">
+                      <i className="bi bi-plus-lg text-xs" aria-hidden="true" />
+                    </span>
+                  </button>
+                ) : (
+                  <BusinessAvatar name={business.name} photoUrl={business.profilePhotoUrl} size={88} className="flex-none" />
+                )}
+                <div className="min-w-0">
+                  <h1 className="text-xl text-warm-brown sm:text-[2rem]">{business.name}</h1>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-sm text-warm-clay">
+                    <i className="bi bi-geo-alt" /> {business.neighborhood || business.address || "Nairobi"}
+                  </p>
+                </div>
+              </div>
               {!isOwnBusiness && (
                 <button
                   onClick={handleSave}
@@ -294,26 +309,6 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
                 </button>
               )}
             </div>
-            {/* Rating and location only — open/closed status isn't a
-                priority here anymore (Val, Sep 2026: already visible on
-                the card before someone taps in); it now lives as a
-                small badge next to Opening Hours in the About tab
-                instead, where it's contextual rather than the first
-                thing on the page. Neighborhood is what a Nairobi
-                audience actually recognizes, so it's shown ahead of the
-                specific street address rather than after it. */}
-            <div className="mt-2 flex flex-wrap items-center gap-3.5 text-sm text-warm-clay">
-              {reviews && reviews.count > 0 && (
-                <span className="flex items-center gap-1 font-bold text-text">
-                  <i className="bi bi-star-fill text-gold" /> {reviews.average}{" "}
-                  <span className="font-normal text-warm-clay">({reviews.count} reviews)</span>
-                </span>
-              )}
-              <span className="flex items-center gap-1.5">
-                <i className="bi bi-geo-alt" /> {business.neighborhood || business.address || "Nairobi"}
-              </span>
-            </div>
-
             {/* ACTION ROW — Call, WhatsApp, Share. Directions,
                 categories, budget, and reservation policy all moved
                 into the About tab (Contact and Details cards) — this
@@ -611,14 +606,6 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
               >
                 <i className="bi bi-images mr-1.5" /> Gallery
               </button>
-              <button
-                onClick={() => setActiveTab("about")}
-                className={`border-b-2 px-4 py-3 text-sm font-semibold transition ${
-                  activeTab === "about" ? "border-terracotta text-terracotta" : "border-transparent text-warm-clay hover:text-text"
-                }`}
-              >
-                <i className="bi bi-info-circle mr-1.5" /> About
-              </button>
               {business.type === "MADE_IN_KENYA" && (
                 <button
                   onClick={() => setActiveTab("catalogue")}
@@ -629,6 +616,14 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
                   <i className="bi bi-bag mr-1.5" /> Catalogue
                 </button>
               )}
+              <button
+                onClick={() => setActiveTab("about")}
+                className={`border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                  activeTab === "about" ? "border-terracotta text-terracotta" : "border-transparent text-warm-clay hover:text-text"
+                }`}
+              >
+                <i className="bi bi-info-circle mr-1.5" /> About
+              </button>
             </div>
             <div className="px-11 pt-6 max-md:px-4">
               {activeTab === "catalogue" && (
@@ -644,6 +639,8 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
 
       <div className="h-10" />
       <Footer />
+
+      {isOwnBusiness && <HighlightComposer ref={composer} businessId={business.id} />}
 
       <ReviewModal
         businessId={business.id}
