@@ -409,7 +409,7 @@ export const api = {
     return request<HomeResponse>(`/home${qs ? `?${qs}` : ""}`, { auth: false });
   },
   businesses: {
-    list: (params?: { neighborhood?: string; category?: string; q?: string }) => {
+    list: (params?: { city?: string; neighborhood?: string; category?: string; categories?: string; q?: string }) => {
       const qs = new URLSearchParams(params as Record<string, string>).toString();
       return request<Business[]>(`/businesses${qs ? `?${qs}` : ""}`, { auth: false });
     },

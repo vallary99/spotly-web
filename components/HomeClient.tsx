@@ -14,6 +14,8 @@ import { ExperienceDetailModal } from "@/components/ExperienceDetailModal";
 import { OfferCard } from "@/components/OfferCard";
 import { HighlightsTab } from "@/components/HighlightsTab";
 import { Select } from "@/components/Select";
+import { SearchOverlay, rememberSearch } from "@/components/SearchOverlay";
+import { LocationSheet } from "@/components/LocationSheet";
 import { useToast } from "@/components/ToastContext";
 import { api, type HomeResponse, type Business, type Experience } from "@/lib/api";
 import { computeOpenStatus } from "@/lib/hours";
@@ -126,6 +128,13 @@ export default function HomeClient() {
   const [neighborhood, setNeighborhood] = useState(""); // "" = all areas within the city
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locatingNearby, setLocatingNearby] = useState(false);
+  // Submitted search text (Val, Dec 2026). While set, the page shows matching
+  // businesses for the current city, neighborhood and filters instead of the rails.
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [locOpen, setLocOpen] = useState(false);
+  const [found, setFound] = useState<Business[] | null>(null);
+  const locationLabel = neighborhood ? `${neighborhood}, ${city}` : city;
 
   const toggleMeta = (key: string) => {
     if (key === "nearby" && !activeMeta.has("nearby") && !userLocation) {
@@ -179,6 +188,42 @@ export default function HomeClient() {
   }, [heroSearch]);
 
   useEffect(() => {
+    if (!query) {
+      setFound(null);
+      return;
+    }
+    setFound(null);
+    const def = data?.quickFilters.find((f) => f.id === activeCategory);
+    let cancelled = false;
+    api.businesses
+      .list({
+        q: query,
+        city,
+        ...(neighborhood ? { neighborhood } : {}),
+        ...(def?.categories ? { categories: def.categories.join(",") } : {}),
+      })
+      .then((list) => {
+        if (cancelled) return;
+        let out = list;
+        if (activeMeta.has("openNow")) out = filterOpenNow(out);
+        if (activeMeta.has("nearby") && userLocation) out = sortByNearby(out, userLocation);
+        setFound(out);
+      })
+      .catch(() => !cancelled && setFound([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [query, city, neighborhood, activeCategory, activeMeta, userLocation, data?.quickFilters]);
+
+  const submitSearch = (q: string) => {
+    const text = q.trim();
+    setQuery(text);
+    setHeroSearch(text);
+    setSearchOpen(false);
+    if (text) rememberSearch(text);
+  };
+
+  useEffect(() => {
     setLoading(true);
     const filterDef = data?.quickFilters.find((f) => f.id === activeCategory);
     const openNowOn = activeMeta.has("openNow");
@@ -219,13 +264,39 @@ export default function HomeClient() {
           the first screen. */}
       <header className="px-11 pt-5 max-md:px-[18px]">
         <h1 className="sr-only">Find It. Book It. Spotly. The best places and experiences in Nairobi.</h1>
-        <div className="relative z-[5] flex flex-wrap items-center gap-2.5">
+        {/* Mobile: one slim row (location pill + search icon) instead of the
+            search box and two dropdowns, to leave room for the content. */}
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          <button
+            onClick={() => setLocOpen(true)}
+            className="flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-warm-brown"
+            aria-label="Change location"
+          >
+            <i className="bi bi-geo-alt-fill text-terracotta" aria-hidden="true" />
+            <span className="truncate">{locationLabel}</span>
+            <i className="bi bi-chevron-down text-xs text-warm-clay" aria-hidden="true" />
+          </button>
+          <button
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search"
+            className="flex h-10 w-10 flex-none items-center justify-center rounded-full border border-border bg-surface text-warm-brown"
+          >
+            <i className="bi bi-search text-lg" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="relative z-[5] flex flex-wrap items-center gap-2.5 max-md:hidden">
           <div className="relative w-full md:w-auto md:flex-1">
             <div className="flex items-center gap-3 rounded-full border border-border bg-cream px-[18px] py-2.5">
               <i className="bi bi-search text-warm-clay" />
               <input
                 value={heroSearch}
-                onChange={(e) => setHeroSearch(e.target.value)}
+                onChange={(e) => {
+                  setHeroSearch(e.target.value);
+                  if (e.target.value === "") setQuery("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitSearch(heroSearch);
+                }}
                 placeholder="Search restaurants, coffee, experiences…"
                 className="flex-1 bg-transparent text-sm outline-none"
               />
@@ -308,13 +379,15 @@ export default function HomeClient() {
           replaces the previous selection, clicking the active one again
           clears it back to "all categories"). Wraps on desktop/tablet,
           scrolls horizontally on mobile — see earlier discussion. */}
-      {(activeCategory || activeMeta.size > 0 || neighborhood) && (
+      {(activeCategory || activeMeta.size > 0 || neighborhood || query) && (
         <div className="flex justify-end px-11 pt-[18px] max-md:px-[18px]">
           <button
             onClick={() => {
               setActiveCategory(null);
               setActiveMeta(new Set());
               setNeighborhood("");
+              setQuery("");
+              setHeroSearch("");
             }}
             className="flex items-center gap-1.5 rounded-full bg-warm-brown px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
           >
@@ -324,7 +397,7 @@ export default function HomeClient() {
       )}
       <div
         className={`h-scroll flex flex-nowrap gap-2.5 overflow-x-auto px-11 pb-1 max-md:px-[18px] md:flex-wrap md:overflow-visible ${
-          activeCategory || activeMeta.size > 0 || neighborhood ? "pt-2.5" : "pt-[26px]"
+          activeCategory || activeMeta.size > 0 || neighborhood || query ? "pt-2.5" : "pt-[26px]"
         }`}
       >
         {(data?.quickFilters ?? []).map((f) => (
@@ -345,7 +418,36 @@ export default function HomeClient() {
 
       <div id="rails" />
 
-      {loading ? (
+      {query ? (
+        <div className="px-11 pt-[30px] max-md:px-[18px]">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <h2 className="text-lg font-bold text-warm-brown">
+              {found ? `${found.length} result${found.length === 1 ? "" : "s"}` : "Searching…"} for “{query}”
+              <span className="font-normal text-warm-clay"> in {locationLabel}</span>
+            </h2>
+            <button
+              onClick={() => {
+                setQuery("");
+                setHeroSearch("");
+              }}
+              className="flex-none rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-warm-clay"
+            >
+              Clear search
+            </button>
+          </div>
+          {found === null ? (
+            <BusinessCardRowSkeleton />
+          ) : found.length === 0 ? (
+            <EmptyRail text="No matches. Try a different word, another neighborhood, or clear the filters." />
+          ) : (
+            <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-2 lg:grid-cols-4 [&>a]:w-full">
+              {found.map((b) => (
+                <BusinessCard key={b.id} business={b} />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : loading ? (
         <div className="mt-9">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className={i > 0 ? "mt-9" : ""}>
@@ -453,6 +555,32 @@ export default function HomeClient() {
           <HighlightsTab onDiscover={() => switchTab("discover")} />
         </Suspense>
       )}
+
+      <SearchOverlay
+        open={searchOpen}
+        initialQuery={query}
+        locationLabel={locationLabel}
+        categories={(data?.quickFilters ?? []).map((f) => ({ id: f.id, label: f.label }))}
+        onClose={() => setSearchOpen(false)}
+        onSubmit={submitSearch}
+        onPickLocation={() => setLocOpen(true)}
+        onPickCategory={(id) => {
+          setActiveCategory(id);
+          setQuery("");
+          setHeroSearch("");
+          setSearchOpen(false);
+        }}
+      />
+      <LocationSheet
+        open={locOpen}
+        onClose={() => setLocOpen(false)}
+        city={city}
+        neighborhood={neighborhood}
+        onChange={(c, n) => {
+          setCity(c);
+          setNeighborhood(n);
+        }}
+      />
 
       <Suspense fallback={null}>
         <SharedExperienceModal />
