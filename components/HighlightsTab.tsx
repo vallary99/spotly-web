@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanPostHighlights } from "@/lib/useCanPostHighlights";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, type Highlight } from "@/lib/api";
@@ -25,8 +26,12 @@ function TabSwitch({ onDiscover }: { onDiscover: () => void }) {
 export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
   const params = useSearchParams();
   const sharedId = params.get("highlight");
-  const { businessId } = useAuth();
+  const { businessId: ownBusinessId } = useAuth();
+  // Only a business that is visible to the public can post highlights.
+  const canPost = useCanPostHighlights(ownBusinessId);
+  const businessId = canPost ? ownBusinessId : null;
   const composer = useRef<HighlightComposerHandle>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [items, setItems] = useState<Highlight[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -85,7 +90,24 @@ export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
   ) : null;
 
   return (
-    <div className="fixed inset-0 z-[240] bg-black">
+    <div
+      className="fixed inset-0 z-[240] bg-black"
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        swipe.current = { x: t.clientX, y: t.clientY };
+      }}
+      onTouchEnd={(e) => {
+        const start = swipe.current;
+        swipe.current = null;
+        if (!start) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - start.x;
+        const dy = t.clientY - start.y;
+        // A clear sideways swipe to the right goes back to Discover; mostly
+        // vertical swipes are the feed scrolling and are left alone.
+        if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) onDiscover();
+      }}
+    >
       {loading ? (
         <div className="flex h-full items-center justify-center text-sm text-white/70">Loading...</div>
       ) : items.length === 0 ? (

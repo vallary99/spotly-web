@@ -18,6 +18,7 @@ import { OfferManager } from "@/components/OfferManager";
 import { ImageRepositioner } from "@/components/ImageRepositioner";
 import { ExperienceCard } from "@/components/ExperienceCard";
 import { RecapCard } from "@/components/RecapCard";
+import { useCanPostHighlights } from "@/lib/useCanPostHighlights";
 import { HighlightsManager } from "@/components/HighlightsManager";
 import { HighlightComposer, type HighlightComposerHandle } from "@/components/HighlightComposer";
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
@@ -98,6 +99,7 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<"profile" | "gallery" | "products">("gallery");
   // Bumped after a gallery upload so the post-event highlights prompt re-checks.
   const [recapRefresh, setRecapRefresh] = useState(0);
+  const canHighlight = useCanPostHighlights(businessId, recapRefresh);
   // One composer for the whole dashboard: the Highlights card and the
   // post-event card both open the same video picker.
   const composer = useRef<HighlightComposerHandle>(null);
@@ -194,13 +196,19 @@ export default function DashboardPage() {
     );
   }
 
+  // The official Spotly account gets a stripped-down dashboard (Val, Dec
+  // 2026): photo, stats, highlights and gallery only. No profile editing,
+  // subscription, help or delete options.
+  const official = !!business.isOfficial;
   return (
     <>
       <Navbar />
       <div className="px-11 pt-8 pb-16 max-md:px-4">
         <div className="mb-5 flex flex-col items-center text-center">
           <ProfilePhotoEditor businessId={business.id} name={business.name} photoUrl={business.profilePhotoUrl} onChanged={load} />
-          <div className="mt-3 flex w-full justify-center"><EditableHeading business={business} onSaved={load} /></div>
+          <div className="mt-3 flex w-full justify-center">
+            {official ? <h1 className="text-2xl text-warm-brown sm:text-3xl">{business.name}</h1> : <EditableHeading business={business} onSaved={load} />}
+          </div>
         {/* Lifetime totals as one plain inline line, no tiles (Val, Dec
             2026: "display those data outside of tiles", "remove Current
             tier", which lives in the subscription section). */}
@@ -220,7 +228,7 @@ export default function DashboardPage() {
         </p>
         </div>
 
-        {!isDiscoverable(business, hostingHistory) && (
+        {!official && !isDiscoverable(business, hostingHistory) && (
           <div className="mb-8 flex items-start gap-3 rounded-spotly border border-terracotta bg-[rgba(199,101,58,0.08)] p-5">
             <i className="bi bi-eye-slash mt-0.5 text-lg text-terracotta" />
             <div>
@@ -243,12 +251,13 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {subStatus?.shouldPromptUpgrade && subStatus.upgradeMessage && (
+        {!official && subStatus?.shouldPromptUpgrade && subStatus.upgradeMessage && (
           <div className="mb-8 rounded-spotly border border-gold bg-[rgba(232,167,74,0.12)] p-5">
             <p className="text-sm font-semibold text-warm-brown">{subStatus.upgradeMessage}</p>
           </div>
         )}
 
+        {!official && (
         <RecapCard
           businessId={business.id}
           refreshKey={recapRefresh}
@@ -258,12 +267,15 @@ export default function DashboardPage() {
             setTimeout(() => document.getElementById("dashboard-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
           }}
         />
+        )}
 
-        <HighlightsManager
-          businessId={business.id}
-          onAdd={() => composer.current?.start()}
-          refreshKey={recapRefresh}
-        />
+        {canHighlight && (
+          <HighlightsManager
+            businessId={business.id}
+            onAdd={() => composer.current?.start()}
+            refreshKey={recapRefresh}
+          />
+        )}
         <HighlightComposer
           ref={composer}
           businessId={business.id}
@@ -273,13 +285,14 @@ export default function DashboardPage() {
           }}
         />
 
-        <div className="grid grid-cols-[1fr_360px] gap-8 max-md:grid-cols-1">
+        <div className={official ? "" : "grid grid-cols-[1fr_360px] gap-8 max-md:grid-cols-1"}>
           <div className="space-y-8">
             {/* Gallery split into its own tab (Val, Sep 2026: "so they
                 don't have to scroll to the bottom to see their media or
                 upload") — same Gallery/About-style tab pattern the
                 PUBLIC profile page already uses, so it's a familiar
                 shape for a returning owner. */}
+            {!official && (
             <div className="flex gap-1.5 rounded-full border border-border bg-cream p-1.5">
               <button
                 onClick={() => setActiveTab("gallery")}
@@ -302,8 +315,9 @@ export default function DashboardPage() {
                 Profile
               </button>
             </div>
+            )}
 
-            {activeTab === "gallery" && (
+            {(official || activeTab === "gallery") && (
               <div id="dashboard-gallery">
                 <DashboardGallery
                   businessId={businessId}
@@ -318,10 +332,10 @@ export default function DashboardPage() {
                 />
               </div>
             )}
-            {activeTab === "products" && business.type === "MADE_IN_KENYA" && (
+            {!official && activeTab === "products" && business.type === "MADE_IN_KENYA" && (
               <DashboardProducts businessId={businessId} approvalStatus={business.approvalStatus ?? "APPROVED"} showToast={showToast} />
             )}
-            {activeTab === "profile" && (
+            {!official && activeTab === "profile" && (
               <>
                 <ProfileEditor business={business} onSaved={load} />
                 {business.type !== "MADE_IN_KENYA" && (
@@ -343,11 +357,13 @@ export default function DashboardPage() {
               </>
             )}
           </div>
+          {!official && (
           <div className="space-y-8" id="subscription-panel">
             <SubscriptionPanel business={business} tiers={tiers} subStatus={subStatus} onUpgraded={load} showToast={showToast} />
             <SupportContact />
             <DangerZone business={business} />
           </div>
+          )}
         </div>
       </div>
       <Footer />

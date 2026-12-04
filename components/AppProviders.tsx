@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { ToastProvider } from "./ToastContext";
 import { AuthProvider } from "./AuthContext";
 import { BookmarksProvider } from "./BookmarksContext";
@@ -26,7 +27,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               md breakpoint; see the component for why it's otherwise
               global (present on every page without touching each page
               file individually). */}
-          <MobileBottomNav />
+          <Suspense fallback={null}>
+            <MobileBottomNav />
+          </Suspense>
         </BookmarksProvider>
       </AuthProvider>
     </ToastProvider>

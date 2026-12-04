@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
 import { BottomSheet } from "./BottomSheet";
@@ -18,6 +18,8 @@ import { api, ApiError } from "@/lib/api";
 export function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const onHighlights = pathname === "/" && (searchParams.get("tab") === "highlights" || !!searchParams.get("highlight"));
   const { authed, user, businessId, openAuthModal, logout } = useAuth();
   const { showToast } = useToast();
   const [mounted, setMounted] = useState(false);
@@ -86,13 +88,13 @@ export function MobileBottomNav() {
         className="fixed inset-x-0 bottom-0 z-[250] flex items-stretch border-t border-border bg-[rgba(248,245,240,0.96)] pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
         aria-label="Primary"
       >
-        <Link href="/" className={navItemClass(isActive("/") && pathname === "/")}>
-          <i className={`bi ${pathname === "/" ? "bi-house-fill" : "bi-house"} text-lg`} />
+        <Link href="/" className={navItemClass(pathname === "/" && !onHighlights)}>
+          <i className={`bi ${pathname === "/" && !onHighlights ? "bi-house-fill" : "bi-house"} text-lg`} />
           Home
         </Link>
 
-        <Link href="/?tab=highlights" className={navItemClass(false)}>
-          <i className="bi bi-play-btn text-lg" />
+        <Link href="/?tab=highlights" className={navItemClass(onHighlights)}>
+          <i className={`bi ${onHighlights ? "bi-play-btn-fill" : "bi-play-btn"} text-lg`} />
           Highlights
         </Link>
 

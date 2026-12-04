@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type MyHighlight } from "@/lib/api";
 import { useToast } from "./ToastContext";
 import { HIGHLIGHT_MAX_SECONDS } from "./HighlightComposer";
+import { HighlightPlayer } from "./HighlightPlayer";
 
 // Host-side Highlights card (Val, Dec 2026), at the top of the dashboard.
 // The avatar with the "+" is the Instagram-style way in: tap it (or the
@@ -21,6 +22,7 @@ export function HighlightsManager({
 }) {
   const { showToast } = useToast();
   const [mine, setMine] = useState<MyHighlight[]>([]);
+  const [playing, setPlaying] = useState<MyHighlight | null>(null);
 
   const load = useCallback(() => {
     api.highlights.mine(businessId).then(setMine).catch(() => setMine([]));
@@ -31,6 +33,7 @@ export function HighlightsManager({
     if (!window.confirm("Remove this highlight?")) return;
     try {
       await api.highlights.remove(id);
+      setPlaying(null);
       load();
     } catch {
       showToast("Couldn't remove that. Please try again.");
@@ -58,10 +61,20 @@ export function HighlightsManager({
           const dim = h.expired || h.status === "REMOVED" || h.status === "REJECTED";
           return (
             <li key={h.id} className={`${tile} bg-[#5A3F33] md:basis-[110px]`}>
-              {h.posterUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={h.posterUrl} alt="Highlight" className={`h-full w-full object-cover ${dim ? "opacity-40" : ""}`} />
-              )}
+              <button
+                type="button"
+                onClick={() => setPlaying(h)}
+                aria-label={h.caption ? `Play highlight: ${h.caption}` : "Play highlight"}
+                className="absolute inset-0 h-full w-full"
+              >
+                {h.posterUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={h.posterUrl} alt="" className={`h-full w-full object-cover ${dim ? "opacity-40" : ""}`} />
+                )}
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <i className="bi bi-play-fill text-3xl text-white/90 drop-shadow" aria-hidden="true" />
+                </span>
+              </button>
               <button
                 onClick={() => remove(h.id)}
                 aria-label="Remove highlight"
@@ -73,6 +86,7 @@ export function HighlightsManager({
           );
         })}
       </ul>
+      {playing && <HighlightPlayer highlight={playing} onClose={() => setPlaying(null)} onRemove={remove} />}
     </section>
   );
 }

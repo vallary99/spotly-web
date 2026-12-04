@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { api } from "@/lib/api";
 import HomeClient from "@/components/HomeClient";
 
@@ -47,5 +48,9 @@ export async function generateMetadata({
 }
 
 export default function HomePage() {
-  return <HomeClient />;
+  return (
+    <Suspense fallback={null}>
+      <HomeClient />
+    </Suspense>
+  );
 }

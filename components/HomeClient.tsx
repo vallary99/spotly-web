@@ -118,7 +118,11 @@ export default function HomeClient() {
   // concurrently."
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [activeMeta, setActiveMeta] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState<"discover" | "highlights">("discover");
+  const urlParams = useSearchParams();
+  // The tab is read from the URL, so the bottom nav (a link to /?tab=highlights)
+  // and the in-page tabs always agree and switch on the first tap.
+  const tab: "discover" | "highlights" =
+    urlParams.get("tab") === "highlights" || urlParams.get("highlight") ? "highlights" : "discover";
   const [heroSearch, setHeroSearch] = useState("");
   const [heroResults, setHeroResults] = useState<{
     businesses: { id: string; name: string; categories: string[] }[];
@@ -164,16 +168,10 @@ export default function HomeClient() {
     });
   };
 
-  // Discover | Highlights switch. The tab lives in the URL (/?tab=highlights,
-  // or /?highlight=<id> for a shared video) so it can be linked and survives
-  // a reload.
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (q.get("tab") === "highlights" || q.get("highlight")) setTab("highlights");
-  }, []);
+  // Discover | Highlights switch. pushState is picked up by useSearchParams,
+  // and Back returns to the other tab.
   const switchTab = (next: "discover" | "highlights") => {
-    setTab(next);
-    window.history.replaceState(null, "", next === "highlights" ? "/?tab=highlights" : "/");
+    window.history.pushState(null, "", next === "highlights" ? "/?tab=highlights" : "/");
   };
 
   useEffect(() => {

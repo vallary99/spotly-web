@@ -222,7 +222,12 @@ export function HighlightsViewer({
                   <div className="mb-3 flex items-center gap-2.5 pr-16">
                     <BusinessAvatar name={h.business.name} photoUrl={h.business.profilePhotoUrl} size={40} />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[15px] font-bold">{h.business.name}</div>
+                      <div className="flex items-center gap-1.5 truncate text-[15px] font-bold">
+                        <span className="truncate">{h.business.name}</span>
+                        {h.business.isOfficial && (
+                          <span className="flex-none rounded-full bg-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-[#43352F]">Official</span>
+                        )}
+                      </div>
                       <div className="truncate text-xs text-white/80">{h.business.neighborhood || h.business.city}</div>
                     </div>
                     <Link
@@ -255,13 +260,11 @@ export function HighlightsViewer({
                         aria-hidden="true"
                       />
                     </button>
-                    <span className="text-xs font-semibold">{isSaved({ businessId: h.business.id }) ? "Saved" : "Save"}</span>
                   </div>
                   <div className="flex flex-col items-center gap-1">
                     <button type="button" onClick={() => share(h)} aria-label="Share" className={btn}>
                       <i className="bi bi-share text-2xl" aria-hidden="true" />
                     </button>
-                    <span className="text-xs font-semibold">Share</span>
                   </div>
                   {user?.id !== h.business.ownerId && (
                     <button

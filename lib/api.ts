@@ -158,6 +158,7 @@ export interface Business {
   createdAt: string;
   media?: Media[];
   profilePhotoUrl?: string | null;
+  isOfficial?: boolean;
   reviews?: unknown[];
   experiences?: Experience[];
 }
@@ -298,6 +299,7 @@ export interface Highlight {
     neighborhood: string | null;
     ownerId: string;
     profilePhotoUrl: string | null;
+    isOfficial?: boolean;
   };
 }
 
@@ -363,6 +365,7 @@ export const api = {
     create: (businessId: string, dto: { url: string; storageKey: string; durationSeconds: number; caption?: string }) =>
       request<{ id: string; status: MyHighlight["status"] }>(`/businesses/${businessId}/highlights`, { method: "POST", body: JSON.stringify(dto) }),
     mine: (businessId: string) => request<MyHighlight[]>(`/businesses/${businessId}/highlights`),
+    canPost: (businessId: string) => request<{ canPost: boolean }>(`/businesses/${businessId}/highlights/can-post`),
     remove: (id: string) => request(`/highlights/${id}`, { method: "DELETE" }),
   },
   recap: {

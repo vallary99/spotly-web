@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanPostHighlights } from "@/lib/useCanPostHighlights";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -47,6 +48,7 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
   // only changes what the very first render shows.
   const composer = useRef<HighlightComposerHandle>(null);
   const [business, setBusiness] = useState<Business | null>(initialBusiness ?? null);
+  const canHighlight = useCanPostHighlights(business?.ownerId === user?.id ? business?.id : null);
   const [experienceHistory, setExperienceHistory] = useState<Experience[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [reviews, setReviews] = useState<ReviewSummary | null>(null);
@@ -277,7 +279,7 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
                 its text doesn't run under the button. */}
             <div className="relative pr-11 sm:pr-12">
               <div className="flex items-center gap-3">
-                {isOwnBusiness ? (
+                {isOwnBusiness && canHighlight ? (
                   <button type="button" onClick={() => composer.current?.start()} aria-label="Post a highlight" title="Post a highlight" className="relative flex-none">
                     <BusinessAvatar name={business.name} photoUrl={business.profilePhotoUrl} size={88} />
                     <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-cream bg-terracotta text-white">
@@ -640,7 +642,7 @@ export default function BusinessDetailClient({ id, initialBusiness }: { id: stri
       <div className="h-10" />
       <Footer />
 
-      {isOwnBusiness && <HighlightComposer ref={composer} businessId={business.id} />}
+      {isOwnBusiness && canHighlight && <HighlightComposer ref={composer} businessId={business.id} />}
 
       <ReviewModal
         businessId={business.id}
