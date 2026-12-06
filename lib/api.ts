@@ -343,15 +343,18 @@ export const api = {
     remove: (businessId: string) => request<{ removed: boolean }>(`/businesses/${businessId}/profile-photo`, { method: "DELETE" }),
   },
   highlights: {
-    feed: (params?: { limit?: number; cursor?: string | null; businessId?: string }) => {
+    feed: (params?: { limit?: number; cursor?: string | null; businessId?: string; exclude?: string[] }) => {
       const qs = new URLSearchParams();
       if (params?.limit) qs.set("limit", String(params.limit));
       if (params?.cursor) qs.set("cursor", params.cursor);
       if (params?.businessId) qs.set("businessId", params.businessId);
+      if (params?.exclude?.length) qs.set("exclude", params.exclude.join(","));
       const q = qs.toString();
-      return request<{ items: Highlight[]; nextCursor: string | null }>(`/highlights${q ? `?${q}` : ""}`);
+      return request<{ items: Highlight[]; nextCursor: string | null; returning?: boolean }>(`/highlights${q ? `?${q}` : ""}`);
     },
     getOne: (id: string) => request<Highlight>(`/highlights/${id}`),
+    markViewed: (ids: string[]) => request(`/highlight-views`, { method: "POST", body: JSON.stringify({ ids }) }),
+    clearViews: () => request(`/highlight-views`, { method: "DELETE" }),
     like: (id: string) => request<{ liked: boolean }>(`/highlights/${id}/like`, { method: "POST" }),
     unlike: (id: string) => request<{ liked: boolean }>(`/highlights/${id}/like`, { method: "DELETE" }),
     report: (id: string, reason?: string) =>

@@ -7,6 +7,7 @@ import { api, type Highlight } from "@/lib/api";
 import { useAuth } from "./AuthContext";
 import { HighlightComposer, type HighlightComposerHandle } from "./HighlightComposer";
 import { HighlightsViewer } from "./HighlightsViewer";
+import { clearSeenHighlights, markHighlightSeen, seenHighlightIds } from "@/lib/seenHighlights";
 
 function TabSwitch({ onDiscover }: { onDiscover: () => void }) {
   return (
@@ -26,7 +27,7 @@ function TabSwitch({ onDiscover }: { onDiscover: () => void }) {
 export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
   const params = useSearchParams();
   const sharedId = params.get("highlight");
-  const { businessId: ownBusinessId } = useAuth();
+  const { businessId: ownBusinessId, authed } = useAuth();
   // Only a business that is visible to the public can post highlights.
   const canPost = useCanPostHighlights(ownBusinessId);
   const businessId = canPost ? ownBusinessId : null;
@@ -38,16 +39,32 @@ export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [version, setVersion] = useState(0);
+  // What was watched before this visit. Fixed for the visit, so scrolling
+  // back and paging stay consistent; new views only count next time.
+  const excludeRef = useRef<string[]>([]);
+  const [hadSeen, setHadSeen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        let local = seenHighlightIds();
+        if (authed) {
+          // Signed in: the server remembers what you watched on every device.
+          // Move anything this device saved before signing in over to it.
+          if (local.length) {
+            await api.highlights.markViewed(local).catch(() => {});
+            clearSeenHighlights();
+          }
+          local = [];
+        }
+        excludeRef.current = local.filter((id) => id !== sharedId);
         const [feed, shared] = await Promise.all([
-          api.highlights.feed({ limit: 10 }),
+          api.highlights.feed({ limit: 10, exclude: excludeRef.current }),
           sharedId ? api.highlights.getOne(sharedId).catch(() => null) : Promise.resolve(null),
         ]);
         if (cancelled) return;
+        setHadSeen(authed ? !!feed.returning : excludeRef.current.length > 0);
         const list = shared ? [shared, ...feed.items.filter((h) => h.id !== shared.id)] : feed.items;
         setItems(list);
         setCursor(feed.nextCursor);
@@ -61,13 +78,16 @@ export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
     return () => {
       cancelled = true;
     };
+    // authed is read once per load on purpose: signing in mid-visit (to like,
+    // say) must not reset the feed you are scrolling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedId, version]);
 
   const loadMore = useCallback(() => {
     if (loadingMore || !hasMore || !cursor) return;
     setLoadingMore(true);
     api.highlights
-      .feed({ limit: 10, cursor })
+      .feed({ limit: 10, cursor, exclude: excludeRef.current })
       .then((res) => {
         setItems((prev) => [...prev, ...res.items.filter((n) => !prev.some((p) => p.id === n.id))]);
         setCursor(res.nextCursor);
@@ -118,9 +138,29 @@ export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
             <div className="w-11" />
           </div>
           <i className="bi bi-play-circle mb-4 text-5xl text-gold" aria-hidden="true" />
-          <h2 className="mb-2 text-xl font-bold">No highlights yet</h2>
-          <p className="mb-6 text-sm text-white/75">Short videos from the places and hosts around Nairobi will show up here.</p>
-          {businessId ? (
+          {hadSeen ? (
+            <>
+              <h2 className="mb-2 text-xl font-bold">You&apos;re all caught up</h2>
+              <p className="mb-6 text-sm text-white/75">New highlights will show up here as places post them.</p>
+              <button
+                onClick={async () => {
+                  if (authed) await api.highlights.clearViews().catch(() => {});
+                  else clearSeenHighlights();
+                  setLoading(true);
+                  setVersion((v) => v + 1);
+                }}
+                className="mb-3 min-h-[48px] rounded-full bg-terracotta px-7 text-sm font-semibold text-white"
+              >
+                Watch again
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 className="mb-2 text-xl font-bold">No highlights yet</h2>
+              <p className="mb-6 text-sm text-white/75">Short videos from the places and hosts around Nairobi will show up here.</p>
+            </>
+          )}
+          {businessId && !hadSeen ? (
             <button onClick={() => composer.current?.start()} className="min-h-[48px] rounded-full bg-terracotta px-7 text-sm font-semibold text-white">
               Post the first highlight
             </button>
@@ -137,6 +177,10 @@ export function HighlightsTab({ onDiscover }: { onDiscover: () => void }) {
           hasMore={hasMore}
           onLoadMore={loadMore}
           onChange={patch}
+          onSeen={(id) => {
+            if (authed) api.highlights.markViewed([id]).catch(() => {});
+            else markHighlightSeen(id);
+          }}
           topLeft={plus}
           title={<TabSwitch onDiscover={onDiscover} />}
         />

@@ -22,6 +22,7 @@ export function HighlightsViewer({
   hasMore,
   onLoadMore,
   onChange,
+  onSeen,
   topLeft,
   title,
 }: {
@@ -30,6 +31,7 @@ export function HighlightsViewer({
   hasMore: boolean;
   onLoadMore: () => void;
   onChange: (id: string, patch: Partial<Highlight>) => void;
+  onSeen?: (id: string) => void;
   topLeft: ReactNode;
   title: ReactNode;
 }) {
@@ -39,7 +41,12 @@ export function HighlightsViewer({
   const scroller = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
   const [active, setActive] = useState(startIndex);
+  // Videos start muted because browsers block autoplay with sound. The first
+  // tap on a video turns sound on (instead of pausing), and a volume change
+  // on the video element does too. Phone volume buttons are not visible to a
+  // web page, so tapping is the way in. A deliberate mute is remembered.
   const [muted, setMuted] = useState(true);
+  const soundChosen = useRef(false);
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState(0);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -101,6 +108,13 @@ export function HighlightsViewer({
       else v.pause();
     });
   }, [active, paused, items.length]);
+
+  // Report each highlight once it becomes the one on screen.
+  useEffect(() => {
+    const id = items[active]?.id;
+    if (id && onSeen) onSeen(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, items[active]?.id]);
 
   useEffect(() => {
     if (hasMore && active >= items.length - 3) onLoadMore();
@@ -204,7 +218,17 @@ export function HighlightsViewer({
                     loop
                     playsInline
                     preload={i === active ? "auto" : "metadata"}
-                    onClick={() => setPaused((p) => !p)}
+                    onClick={() => {
+                      if (muted && !soundChosen.current) {
+                        soundChosen.current = true;
+                        setMuted(false);
+                        return;
+                      }
+                      setPaused((p) => !p);
+                    }}
+                    onVolumeChange={(e) => {
+                      if (!e.currentTarget.muted && e.currentTarget.volume > 0) setMuted(false);
+                    }}
                     onTimeUpdate={(e) => {
                       if (i === active && e.currentTarget.duration) setProgress(e.currentTarget.currentTime / e.currentTarget.duration);
                     }}
@@ -329,7 +353,15 @@ export function HighlightsViewer({
         <div className="absolute left-2 right-2 top-5 flex items-center justify-between text-white">
           <div className="flex h-11 min-w-[44px] items-center">{topLeft}</div>
           <div className="text-sm font-semibold">{title}</div>
-          <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"} className={btn}>
+          <button
+            type="button"
+            onClick={() => {
+              soundChosen.current = true;
+              setMuted((m) => !m);
+            }}
+            aria-label={muted ? "Unmute" : "Mute"}
+            className={btn}
+          >
             <i className={`bi ${muted ? "bi-volume-mute" : "bi-volume-up"} text-xl`} aria-hidden="true" />
           </button>
         </div>
